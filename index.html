@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- SECURITY: only this file's own script (by hash) and the jsDelivr CDN may run code. No inline
      handlers, no eval, no frames, no plugins, no form posts. Nothing is ever uploaded. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://accounts.google.com/gsi/client 'sha256-UQTUAV71rf51OxWv+26EKbQ/6Ed3rUqAKjBXmXD0m+s=' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/typo-js@2.0.0/ https://cdn.jsdelivr.net/npm/node-forge@1.5.0/ https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; worker-src 'self' blob: https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; manifest-src 'self'; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src data: blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://www.googleapis.com https://api.mymemory.translated.net blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://accounts.google.com/gsi/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://accounts.google.com/gsi/client 'sha256-6Yjtb3bQsK+vNAcJsd1UvpIlxvGJHzGq08A1xQn3ayY=' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/typo-js@2.0.0/ https://cdn.jsdelivr.net/npm/node-forge@1.5.0/ https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; worker-src 'self' blob: https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; manifest-src 'self'; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src data: blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://www.googleapis.com https://api.mymemory.translated.net blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://accounts.google.com/gsi/">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f8aa99">
 <link rel="manifest" href="manifest.webmanifest">
@@ -784,6 +784,10 @@ body.mk-draw .linkLayer a,body.mk-erase .linkLayer a,body.editing .linkLayer a,b
 label.frow:has(>input[type=checkbox]){flex-wrap:nowrap}
 label.frow>input[type=checkbox]{flex:none}
 label.frow>input[type=checkbox]+span{flex:1;min-width:0}
+
+/* Floating control bars: never taller than ~42% of the screen; scroll inside instead of running off the top */
+#markBar,#ttsBar,#cropBar,#editBar,#fbBar{max-width:calc(100vw - 16px);max-height:42vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#loadingCancel{margin-top:12px;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit}
 </style>
 </head>
 <body>
@@ -941,7 +945,7 @@ label.frow>input[type=checkbox]+span{flex:1;min-width:0}
 
 <div id="docPrint"></div>
 <div id="printArea"></div>
-<div id="loading" hidden><div id="loadingText">Loading…</div></div>
+<div id="loading" hidden><div id="loadingText">Loading…</div><button id="loadingCancel" type="button" hidden>Cancel · বাতিল</button></div>
 <div id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
@@ -997,7 +1001,15 @@ function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
-function showLoading(on, text = 'Loading…') { $('loading').hidden = !on; $('loadingText').textContent = text; }
+let bgCancel = false, cancellable = false;           // Cancel is offered only for long background OCR
+function beginCancellable() { bgCancel = false; cancellable = true; }
+function bgCancelled() { return bgCancel; }
+function showLoading(on, text = 'Loading…') {
+  $('loading').hidden = !on; $('loadingText').textContent = text;
+  $('loadingCancel').hidden = !(on && cancellable);
+  if (!on) { bgCancel = false; cancellable = false; }
+}
+$('loadingCancel').onclick = () => { bgCancel = true; $('loadingText').textContent = 'Cancelling… / বাতিল করা হচ্ছে…'; };
 
 /* =====================================================================
    2. STATE & STORAGE   (everything is saved locally in this browser only)
@@ -1850,7 +1862,7 @@ function backBtn() {
   return b;
 }
 
-const APP_VERSION = 'v92 · 30 Dec 2026';
+const APP_VERSION = 'v95 · 30 Dec 2026';
 function toolHome() {
   releaseImgs();
   toolTitle.textContent = 'Tools & converters';
@@ -2957,7 +2969,7 @@ function toolSmart() {
         let lines = await soReadLines(doc);
         if (own && (lines.broken || lines.map(l => l.text).join('').length < 30)) {      // broken letters or a scanned page: use (or make) the OCR reading
           const need = []; for (let n = 1; n <= doc.numPages; n++) if (!S.ocr[n]) need.push(n);
-          if (need.length) await runOcr({ langs: String(Store.get('ocrLangs', 'ben+eng')).split('+'), quality: 'best', prep: 'auto', pages: need, isCancelled: () => false, onStatus: m => showLoading(true, m.note || 'Reading the scanned page (OCR)…') });
+          beginCancellable(); if (need.length) await runOcr({ langs: String(Store.get('ocrLangs', 'ben+eng')).split('+'), quality: 'best', prep: 'auto', pages: need, isCancelled: bgCancelled, onStatus: m => showLoading(true, m.note || 'Reading the scanned page (OCR)…') });
           lines = [];
           for (let n = 1; n <= doc.numPages; n++) if (S.ocr[n]) ocrText(S.ocr[n], 'lines').split('\n').filter(t => t.trim()).forEach(t => lines.push({ page: n, text: t.trim(), cells: t.trim().split(/\s{3,}/).map((c, i) => ({ t: c, x: i * 200, h: 10 })) }));
         }
@@ -4201,7 +4213,7 @@ function toolPdf2Word() {
         if (need.length > 30 && !confirm('Read the text of ' + need.length + ' picture pages (OCR)? On a phone this can take a long time.')) return;
         let last = 0;
         try {
-          await runOcr({ langs: ocrLang.get().split('+'), prep: 'auto', quality: ocrQ.value, pages: need, isCancelled: () => false, onStatus: m => {
+          beginCancellable(); await runOcr({ langs: ocrLang.get().split('+'), prep: 'auto', quality: ocrQ.value, pages: need, isCancelled: bgCancelled, onStatus: m => {
             if (m.total) { last = m.done; showLoading(true, 'Read ' + m.done + ' / ' + m.total + ' picture page(s)…'); }
             else if (m.status) showLoading(true, (/load|init/i.test(m.status) ? 'Preparing OCR (first time downloads language data)… ' : 'Reading the picture… ') + Math.round((m.progress || 0) * 100) + '%' + (last ? '  [' + last + ' / ' + need.length + ']' : ''));
           } });
