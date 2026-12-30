@@ -208,6 +208,66 @@ class AppTests(unittest.TestCase):
             await openData(r.bytes, 'made.pdf'); return S.numPages; }""")
         self.assertIsInstance(pages, int)
 
+    # ---------- PDF Recovery & Repair ----------
+    def test_recovery_button_is_on_the_toolbar_and_old_buttons_stay(self):
+        page, errors = self.open_app()
+        ids = page.evaluate("() => [...document.querySelectorAll('#toolbar button')].map(b => b.id)")
+        for keep in ['btnOpen', 'btnPrev', 'btnNext', 'btnZoomIn', 'btnNoteTool', 'btnRecover']:
+            self.assertIn(keep, ids)
+        self.assertEqual(errors, [])
+
+    def run_recovery(self, page, data_b64, name='test.pdf'):
+        return page.evaluate("""async ([b64, name]) => {
+            const s = atob(b64); const bytes = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+            const before = Array.from(bytes.slice(0, 64)).join(',');
+            const r = await runRecovery(bytes, name, { dpi: 150 });
+            return { status: r.report.status, ok: r.report.ok, pages: r.report.pages, issues: r.report.issues,
+                     outHead: r.bytes ? new TextDecoder().decode(r.bytes.slice(0, 5)) : '',
+                     verify: r.report.verify ? { reopened: r.report.verify.reopened, pages: r.report.verify.pages } : null,
+                     unchanged: before === Array.from(bytes.slice(0, 64)).join(',') }; }""", [data_b64, name])
+
+    def test_recovery_of_a_good_pdf_is_verified(self):
+        page, errors = self.open_app()
+        pdf_b64 = base64.b64encode(self.make_sample_pdf(page).read_bytes()).decode()
+        r = self.run_recovery(page, pdf_b64)
+        self.assertEqual(r['status'], 'Successfully Recovered')
+        self.assertEqual(r['outHead'], '%PDF-')
+        self.assertEqual(r['verify']['pages'], r['pages'])
+        self.assertTrue(r['unchanged'])
+        self.assertEqual(errors, [])
+
+    def test_recovery_of_a_cut_short_pdf_reports_honestly(self):
+        page, _ = self.open_app()
+        full = self.make_sample_pdf(page).read_bytes()
+        cut = base64.b64encode(full[: int(len(full) * 0.6)]).decode()
+        r = self.run_recovery(page, cut)
+        self.assertIn(r['status'], {'Successfully Recovered', 'Partially Recovered', 'Preview Only', 'Recovery Failed'})
+        self.assertTrue(any('startxref' in x or '%%EOF' in x for x in r['issues']), 'the missing end of the file must be reported')
+        if r['status'] != 'Recovery Failed':
+            self.assertEqual(r['outHead'], '%PDF-')
+        self.assertTrue(r['unchanged'])
+
+    def test_recovery_of_a_broken_index_pointer(self):
+        page, _ = self.open_app()
+        data = bytearray(self.make_sample_pdf(page).read_bytes())
+        pos = data.rfind(b'startxref')
+        if pos >= 0:
+            data[pos + 10: pos + 14] = b'9999'           # point the index at the wrong place
+        r = self.run_recovery(page, base64.b64encode(bytes(data)).decode())
+        self.assertIn(r['status'], {'Successfully Recovered', 'Partially Recovered', 'Preview Only', 'Recovery Failed'})
+        self.assertTrue(r['unchanged'])
+
+    def test_a_file_that_will_not_open_starts_the_recovery_tool(self):
+        page, errors = self.open_app()
+        garbage = base64.b64encode(b'this is not a pdf file at all ' * 40).decode()
+        page.evaluate("""async (b64) => { const s = atob(b64); const u = new Uint8Array(s.length);
+            for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); await openData(u, 'broken.pdf'); }""", garbage)
+        page.wait_for_timeout(2500)
+        self.assertFalse(page.evaluate("() => $('toolModal').hidden"))
+        self.assertEqual(page.evaluate("() => $('toolTitle').textContent"), 'PDF Recovery & Repair')
+        page.wait_for_function("() => document.querySelector('.recover-report') && document.querySelector('.recover-report').textContent.includes('Status:')", timeout=60000)
+        self.assertIn('Recovery Failed', page.evaluate("() => document.querySelector('.recover-report').textContent"))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -387,7 +387,8 @@ async function openData(data, name) {
   } catch (err) {
     if (!(err && err.name === 'PasswordException')) {
       console.error(err);
-      toast(err && err.name === 'InvalidPDFException' ? 'Invalid or corrupted PDF' : 'Could not open this PDF');
+      toast(err && err.name === 'InvalidPDFException' ? 'Invalid or corrupted PDF. Opening the recovery tool…' : 'Could not open this PDF. Opening the recovery tool…');
+      openRecoverTool({ bytes: data, name, auto: true });   // the original data is not changed
     }
   } finally { showLoading(false); }
 }
@@ -912,7 +913,7 @@ function backBtn() {
   return b;
 }
 
-const APP_VERSION = 'v105 · 30 Dec 2026';
+const APP_VERSION = 'v106 · 31 Dec 2026';
 function toolHome() {
   releaseImgs();
   toolTitle.textContent = 'Tools & converters';
@@ -5847,7 +5848,7 @@ const TOOL_ICONS = {'Batch processing': 'batch', 'Auto table of contents': 'auto
   'Redact (black out)': 't_redact',
   'Extract images': 't_extract'};
 function setBtn(id, name, label) { $(id).replaceChildren(icon(name), h('span', { className: 'tlb', textContent: label })); }
-const TOOLBAR = [['btnSidebar', 'menu', 'Menu'], ['btnOpen', 'open', 'Open PDF'], ['btnPrev', 'prev', 'Previous page'], ['btnNext', 'next', 'Next page'], ['btnView', 'book', 'View mode'], ['btnZoomOut', 'minus', 'Zoom out'], ['btnZoomIn', 'plus', 'Zoom in'], ['btnRotate', 'rotate', 'Rotate'], ['btnSearch', 'search', 'Search'], ['btnBookmark', 'bookmark', 'Bookmark'], ['btnNoteTool', 'note', 'Note'], ['btnStamp', 'stamp', 'Stamps'], ['btnMark', 'pen', 'Draw / annotate'], ['btnSpeak', 'volume', 'Read aloud'], ['btnAuto', 'autoscroll', 'Auto-scroll'], ['btnEdit', 'edit', 'Edit PDF'], ['btnSmart', 'smart', 'Smart Organize'], ['btnResize', 'resize', 'Resize image'], ['btnSpell', 'spell', 'Spell check'], ['btnPageNum', 'number', 'Page numbers'], ['btnTranslate', 'globe', 'Translate'], ['btnShare', 'share', 'Share / export'], ['btnForm', 'form', 'Form'], ['btnTools', 'tools', 'Tools'], ['btnHelp', 'help', 'Help'], ['btnUpdate', 'refresh', 'Check for update'], ['btnInstall', 'install', 'Install app'], ['btnAcct', 'user', 'Profile'], ['btnTheme', 'moon', 'Dark mode'], ['btnFull', 'full', 'Fullscreen'], ['btnPrint', 'print', 'Print'], ['btnDownload', 'download', 'Download']];
+const TOOLBAR = [['btnSidebar', 'menu', 'Menu'], ['btnOpen', 'open', 'Open PDF'], ['btnPrev', 'prev', 'Previous page'], ['btnNext', 'next', 'Next page'], ['btnView', 'book', 'View mode'], ['btnZoomOut', 'minus', 'Zoom out'], ['btnZoomIn', 'plus', 'Zoom in'], ['btnRotate', 'rotate', 'Rotate'], ['btnSearch', 'search', 'Search'], ['btnBookmark', 'bookmark', 'Bookmark'], ['btnNoteTool', 'note', 'Note'], ['btnRecover', 'tools', 'PDF Recovery & Repair'], ['btnStamp', 'stamp', 'Stamps'], ['btnMark', 'pen', 'Draw / annotate'], ['btnSpeak', 'volume', 'Read aloud'], ['btnAuto', 'autoscroll', 'Auto-scroll'], ['btnEdit', 'edit', 'Edit PDF'], ['btnSmart', 'smart', 'Smart Organize'], ['btnResize', 'resize', 'Resize image'], ['btnSpell', 'spell', 'Spell check'], ['btnPageNum', 'number', 'Page numbers'], ['btnTranslate', 'globe', 'Translate'], ['btnShare', 'share', 'Share / export'], ['btnForm', 'form', 'Form'], ['btnTools', 'tools', 'Tools'], ['btnHelp', 'help', 'Help'], ['btnUpdate', 'refresh', 'Check for update'], ['btnInstall', 'install', 'Install app'], ['btnAcct', 'user', 'Profile'], ['btnTheme', 'moon', 'Dark mode'], ['btnFull', 'full', 'Fullscreen'], ['btnPrint', 'print', 'Print'], ['btnDownload', 'download', 'Download']];
 const curUser = () => { const u = Store.get('user', null); return u && typeof u.name === 'string' && u.name ? u : null; };
 
 function renderAcctBtn() {
@@ -11438,6 +11439,7 @@ $('btnFull').onclick = toggleFullscreen;
 $('btnPrint').onclick = printDoc;
 $('btnDownload').onclick = exportWithAnnotations;      // includes highlights, notes and form entries when there are any
 $('btnNoteTool').onclick = () => { if (S.pdf) setNoteMode(!S.noteMode); };
+$('btnRecover').onclick = () => openRecoverTool();
 $('btnClearData').onclick = clearAllData;
 $('btnTools').onclick = openTools;
 $('btnHelp').onclick = () => { openTools(); toolHelp(); };
@@ -11950,4 +11952,200 @@ function toolMeasure() {
     frow('Page', pg), frow('Mode', modeSel), frow('Unit', unit), calMode.row, frow('Known length', calLen), setCal,
     wrap, finishArea, undoBtn, clrBtn, info);
   draw();
+}
+
+/* =====================================================================
+   PDF RECOVERY & REPAIR  (phase 1: uses only the PDF.js and pdf-lib already in the app)
+   1. Diagnostic scan: raw checks of the bytes + an open test with PDF.js
+   2. Recovery: each page is drawn with PDF.js into a new PDF (a picture of the page);
+      a page that cannot be read is replaced by a note, and the other pages are still made
+   3. Verification: the new PDF is opened again, the page count is compared, and the first page is looked at
+   The original file is never changed. Everything runs in this browser; nothing is uploaded.
+   ===================================================================== */
+const RECOVER_MAX_BYTES = 200 * 1024 * 1024;
+const RECOVER_MAX_PAGES = 1000;
+let recoverRun = 0;                          // a newer run makes an older one stop
+
+function rawChecks(bytes) {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(1024, bytes.length)));
+  const tail = new TextDecoder('latin1').decode(bytes.subarray(Math.max(0, bytes.length - 2048)));
+  const issues = [];
+  if (!/%PDF-\d/.test(head)) issues.push('The file does not start with a PDF header (%PDF-).');
+  if (!/startxref\s+\d+/.test(tail)) issues.push('The end of the file has no "startxref" entry (the index pointer is missing).');
+  if (!/%%EOF/.test(tail)) issues.push('The file has no "%%EOF" end marker, so it may be cut short.');
+  if (bytes.length < 200) issues.push('The file is very small, so it may be incomplete.');
+  return issues;
+}
+async function recoverOpen(bytes) {
+  await needPdfjs();
+  const task = pdfjsLib.getDocument({
+    data: bytes.slice(), cMapUrl: CDN + '/cmaps/', cMapPacked: true, standardFontDataUrl: CDN + '/standard_fonts/',
+    isEvalSupported: false, enableXfa: false
+  });
+  task.onPassword = async (update, reason) => {
+    const msg = reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD
+      ? 'Wrong password. Try again.' : 'This PDF is password protected. Enter the password to recover it.';
+    showLoading(false);
+    const pw = await askPassword(msg);
+    if (pw === null) task.destroy(); else { showLoading(true, 'Opening…'); update(pw); }
+  };
+  return task.promise;
+}
+async function recoverPages(pdf, dpi, report, stop) {
+  await loadLib('pdflib');
+  const out = await PDFLib.PDFDocument.create();
+  const font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+  const scale = dpi / 72;
+  let ok = 0; const failed = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    if (stop()) { report.errors.push('Stopped before page ' + n + ' (cancelled).'); break; }
+    showLoading(true, 'Recovering page ' + n + ' of ' + pdf.numPages + '…');
+    try {
+      const page = await pdf.getPage(n);
+      const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale });
+      const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
+      const img = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+      const pg = out.addPage([vp1.width, vp1.height]);
+      pg.drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
+      page.cleanup(); ok++;
+    } catch (e) {
+      console.error(e); failed.push(n);
+      report.errors.push('Page ' + n + ': could not be read (' + ((e && e.name) || 'error') + (e && e.message ? ': ' + String(e.message).slice(0, 120) : '') + ').');
+      const pg = out.addPage([595.28, 841.89]);
+      pg.drawText('Page ' + n + ' could not be recovered.', { x: 50, y: 780, size: 14, font });
+    }
+  }
+  const outPages = out.getPageCount();
+  return { bytes: outPages ? await out.save() : null, ok, failed, total: pdf.numPages, outPages };
+}
+async function recoverVerify(bytes, expectedPages) {
+  const res = { reopened: false, pages: 0, firstPageHasContent: false, error: '' };
+  let pdf = null;
+  try {
+    pdf = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false, enableXfa: false }).promise;
+    res.reopened = true; res.pages = pdf.numPages;
+    const page = await pdf.getPage(1), vp = page.getViewport({ scale: 0.5 });
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: g, viewport: vp }).promise;
+    const d = g.getImageData(0, 0, cv.width, cv.height).data; let dark = 0;
+    for (let i = 0; i < d.length; i += 4 * 7) if (d[i] < 200 || d[i + 1] < 200 || d[i + 2] < 200) dark++;
+    res.firstPageHasContent = dark > 20;
+  } catch (e) { res.error = (e && e.message) || 'could not be opened again'; }
+  finally { if (pdf) pdf.destroy(); }
+  res.ok = res.reopened && res.pages === expectedPages;
+  return res;
+}
+function recoveryStatus(ok, total, verify) {
+  if (ok === 0) return 'Recovery Failed';
+  if (!verify.ok) return 'Preview Only';
+  return ok === total ? 'Successfully Recovered' : 'Partially Recovered';
+}
+// One complete run. It never claims success before the new file has been opened again.
+async function runRecovery(bytes, name, opts) {
+  const run = ++recoverRun, stop = () => run !== recoverRun || bgCancelled();
+  const report = { file: name, size: bytes.length, issues: [], actions: [], errors: [], status: '', pages: 0, ok: 0, verify: null };
+  let pdf = null;
+  try {
+    if (bytes.length > RECOVER_MAX_BYTES) { report.issues.push('The file is larger than ' + fmtSize(RECOVER_MAX_BYTES) + ', so it is not processed.'); report.status = 'Recovery Failed'; return { report }; }
+    report.issues.push(...rawChecks(bytes));
+    report.actions.push('Diagnostic scan: checked the file structure and opened it with PDF.js.');
+    showLoading(true, 'Scanning the file…');
+    try { pdf = await recoverOpen(bytes); }
+    catch (e) {
+      if (e && e.name === 'PasswordException') { report.errors.push('The password was not given, so the file could not be read.'); report.status = 'Recovery Failed'; return { report }; }
+      report.issues.push('PDF.js could not open the file (' + ((e && e.name) || 'error') + (e && e.message ? ': ' + e.message : '') + ').');
+    }
+    if (!pdf) { report.status = 'Recovery Failed'; return { report }; }
+    report.issues.push('PDF.js opened the file and found ' + pdf.numPages + ' page(s).');
+    if (pdf.numPages > RECOVER_MAX_PAGES) { report.issues.push('The file has more than ' + RECOVER_MAX_PAGES + ' pages, so it is not processed.'); report.status = 'Recovery Failed'; return { report }; }
+    report.actions.push('Recovery: each page was drawn into a new PDF at ' + opts.dpi + ' dpi.');
+    beginCancellable();
+    const made = await recoverPages(pdf, opts.dpi, report, stop);
+    report.pages = made.total; report.ok = made.ok;
+    if (!made.bytes || (stop() && made.ok === 0)) { report.status = 'Recovery Failed'; return { report }; }
+    report.actions.push('Verification: the new file was opened again and checked.');
+    showLoading(true, 'Checking the new file…');
+    report.verify = await recoverVerify(made.bytes, made.outPages);
+    report.status = recoveryStatus(made.ok, made.total, report.verify);
+    return { report, bytes: made.bytes };
+  } finally {
+    if (pdf) pdf.destroy();
+    showLoading(false);
+  }
+}
+function recoveryReportText(r) {
+  const lines = [
+    'PDF Recovery Report', '===================',
+    'File: ' + r.file + ' (' + fmtSize(r.size) + ')',
+    'Status: ' + (r.status || '—'),
+    'Pages recovered: ' + r.ok + ' of ' + r.pages,
+    '', 'Problems found:', ...(r.issues.length ? r.issues.map(x => '  • ' + x) : ['  none']),
+    '', 'Steps taken:', ...(r.actions.length ? r.actions.map(x => '  • ' + x) : ['  none']),
+    '', 'Failed attempts:', ...(r.errors.length ? r.errors.map(x => '  • ' + x) : ['  none']),
+    '', 'Verification:',
+    ...(r.verify ? ['  • opened again: ' + (r.verify.reopened ? 'yes' : 'no'), '  • pages in new file: ' + r.verify.pages,
+      '  • first page has content: ' + (r.verify.firstPageHasContent ? 'yes' : 'no' + (r.verify.firstPageHasContent === false ? ' (it may be blank in the original too)' : '')),
+      ...(r.verify.error ? ['  • error: ' + r.verify.error] : [])] : ['  not done']),
+    '', 'Notes:',
+    '  • The original file was not changed.',
+    '  • The recovered copy has no password. Pages are pictures, so text cannot be selected or searched in it.',
+  ];
+  return lines.join('\n');
+}
+function openRecoverTool(prefill) {
+  toolModal.hidden = false;
+  toolTitle.textContent = 'PDF Recovery & Repair';
+  let src = prefill && prefill.bytes ? { bytes: prefill.bytes, name: prefill.name || 'file.pdf' } : null;
+  const selected = h('div', { className: 'tool-hint', textContent: src ? 'Selected: ' + src.name : 'No file selected yet.' });
+  const info = h('div', { className: 'tool-hint', textContent: 'Choose a damaged or unreadable PDF. The original file is not changed; you get a separate copy to download. Everything runs on this device.' });
+  const pick = h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
+  const pickBtn = h('button', { className: 'btn-primary', type: 'button', textContent: '📂 Select PDF' });
+  pickBtn.onclick = () => pick.click();
+  const dpi = h('select', {}, opt('150', '150 dpi (smaller)'), opt('200', '200 dpi (good)'), opt('300', '300 dpi (best, large)')); dpi.value = '200';
+  const scanBtn = h('button', { className: 'btn', type: 'button', textContent: '🔍 Diagnostic Scan' });
+  const repairBtn = h('button', { className: 'btn-primary', type: 'button', textContent: '🛠 Automatic Repair' });
+  const result = h('div'), reportBox = h('pre', { className: 'recover-report' });
+  const note = h('div', { className: 'tool-hint' });
+
+  const showReport = r => { reportBox.textContent = recoveryReportText(r); };
+  pick.onchange = async () => {
+    const f = pick.files[0]; pick.value = '';
+    if (!f) return;
+    if (f.size > RECOVER_MAX_BYTES) { toast('This file is larger than ' + fmtSize(RECOVER_MAX_BYTES)); return; }
+    src = { bytes: new Uint8Array(await f.arrayBuffer()), name: f.name };
+    selected.textContent = 'Selected: ' + f.name + ' (' + fmtSize(f.size) + ')';
+    result.replaceChildren(); reportBox.textContent = '';
+  };
+  scanBtn.onclick = guarded(async () => {
+    if (!src) { toast('Select a PDF first'); return; }
+    const issues = rawChecks(src.bytes);
+    let opened = 'could not be opened';
+    try { const d = await recoverOpen(src.bytes); opened = 'opened, ' + d.numPages + ' page(s)'; d.destroy(); }
+    catch (e) { opened = 'could not be opened (' + ((e && e.name) || 'error') + ')'; }
+    reportBox.textContent = 'Diagnostic scan of "' + src.name + '"\n\nPDF.js: the file ' + opened + '.\n' +
+      (issues.length ? 'Problems:\n' + issues.map(x => '  • ' + x).join('\n') : 'No problem found in the file structure.');
+  });
+  repairBtn.onclick = guarded(async () => {
+    if (!src) { toast('Select a PDF first'); return; }
+    result.replaceChildren(); reportBox.textContent = '';
+    const r = await runRecovery(src.bytes, src.name, { dpi: +dpi.value });
+    showReport(r.report);
+    const label = r.report.status;
+    note.textContent = (label === 'Successfully Recovered' ? '✅ ' : label === 'Recovery Failed' ? '❌ ' : '⚠️ ') + label;
+    if (r.bytes) {
+      const name = safeFileName(src.name.replace(/\.pdf$/i, '')) + '-recovered.pdf';
+      result.replaceChildren(note, saveRow(r.bytes, name), openInReaderBtn(r.bytes, name),
+        h('div', { className: 'tool-hint', textContent: 'The recovered copy is a new file. Check the pages before you use it.' }));
+    } else result.replaceChildren(note);
+  });
+
+  pick.hidden = true;
+  toolBody.replaceChildren(backBtn(), info, pickBtn, pick, selected, h('div', { className: 'tool-hint' }, document.createTextNode('Resolution: '), dpi), scanBtn, repairBtn, result, reportBox);
+  if (prefill && prefill.auto && src) {               // opened from a file that would not open: start by itself
+    repairBtn.click();
+  }
 }
