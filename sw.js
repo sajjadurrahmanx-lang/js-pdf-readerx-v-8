@@ -3,10 +3,10 @@
    - Libraries from cdn.jsdelivr.net (pinned versions, so they never change): cache first.
    KEEP the CDN list below in sync with the library URLs used in index.html.
    To publish an update, change VERSION so old caches are replaced. */
-const VERSION = 'v100';                                  // keep equal to APP_VERSION in index.html
+const VERSION = 'v105';                                  // keep equal to APP_VERSION in index.html
 const SHELL_CACHE = 'pdfr-shell-' + VERSION;
 const CDN_CACHE = 'pdfr-cdn';   // not versioned: library URLs are pinned, so an app update keeps them
-const SHELL = ['./', 'index.html', 'manifest.webmanifest'];
+const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest'];
 const SHARE_TTL = 60 * 60 * 1000;   // a shared PDF is kept at most one hour, even if the app never opened it
 const ICONS = ['icons/app.ico', 'icons/icon-48.png', 'icons/icon-192.png', 'icons/icon-256.png', 'icons/icon-512.png'];
 const CDN = 'https://cdn.jsdelivr.net/npm/';
