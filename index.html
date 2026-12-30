@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- SECURITY: only this file's own script (by hash) and the jsDelivr CDN may run code. No inline
      handlers, no eval, no frames, no plugins, no form posts. Nothing is ever uploaded. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://accounts.google.com/gsi/client 'sha256-6wkdsB6MeRGxFiyV0NNHP5qkgJjhJs55PxSTgpgrdEE=' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/typo-js@2.0.0/ https://cdn.jsdelivr.net/npm/node-forge@1.5.0/ https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; worker-src 'self' blob: https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; manifest-src 'self'; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src data: blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://www.googleapis.com https://api.mymemory.translated.net blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://accounts.google.com/gsi/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://accounts.google.com/gsi/client 'sha256-uEqn+8YlgHVY3SinjpUL2T5E7TpAlTL4w0I7eQAPICE=' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/typo-js@2.0.0/ https://cdn.jsdelivr.net/npm/node-forge@1.5.0/ https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; worker-src 'self' blob: https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/ https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/ https://cdn.jsdelivr.net/npm/jszip@3.10.1/ https://cdn.jsdelivr.net/npm/docx@7.5.0/ https://cdn.jsdelivr.net/npm/docx@9.8.1/ https://cdn.jsdelivr.net/npm/mammoth@1.13.1/ https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/; manifest-src 'self'; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src data: blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://accounts.google.com/gsi/ https://www.googleapis.com https://api.mymemory.translated.net blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://accounts.google.com/gsi/">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f8aa99">
 <link rel="manifest" href="manifest.webmanifest">
@@ -257,6 +257,7 @@ body.dragging #viewerContainer{outline:3px dashed var(--accent);outline-offset:-
   #docPrint .wdoc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:36pt}
   #docPrint .wdoc table{border-collapse:collapse;table-layout:fixed;width:auto;margin:0}
   #docPrint .wdoc td,#docPrint .wdoc th{border:0;padding:0 5.4pt;vertical-align:top;overflow-wrap:anywhere}
+#docPrint .wdoc .wflow table{margin-bottom:6pt!important}   /* text right after a table must not touch its bottom border */
   #docPrint .wdoc tr{break-inside:auto}
   #docPrint .wdoc img{max-width:100%}
   #docPrint .wdoc .wpage{position:relative;box-sizing:border-box;overflow:hidden;margin:0;break-after:page;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1862,7 +1863,7 @@ function backBtn() {
   return b;
 }
 
-const APP_VERSION = 'v97 · 30 Dec 2026';
+const APP_VERSION = 'v100 · 30 Dec 2026';
 function toolHome() {
   releaseImgs();
   toolTitle.textContent = 'Tools & converters';
@@ -2109,7 +2110,7 @@ function toolResize() {
         const r = done[0], u = URL.createObjectURL(r.blob), pv = h('img', { src: u, alt: 'Resized picture' });
         pv.style.cssText = 'display:block;max-width:100%;max-height:320px;margin:10px auto;border:1px solid var(--border)';
         pv.onload = () => URL.revokeObjectURL(u);
-        out.append(h('div', { className: 'tool-hint', textContent: 'Result: ' + info(r) }), pv, saveRow(r.blob, r.name));
+        out.append(h('div', { className: 'tool-hint', textContent: 'Result: ' + info(r) }), pv, saveRow(r.blob, r.name), openImageInReaderBtn(r.blob, r.name));
       } else {
         const used = new Set(), packed = [];
         done.forEach(r => {
@@ -2561,7 +2562,7 @@ function toolStandard() {
       const r = await stdBuild(own ? S.pdf : other, type.value, +dpi.value, name, own);
       if (!out.isConnected) return;
       out.append(h('p', { className: 'tool-hint', textContent: '✅ ' + T.name + ' (' + T.iso + ') copy is ready: ' + r.pages + ' page' + (r.pages === 1 ? '' : 's') + '. ' + (r.textPages ? 'Text can be searched and copied on ' + r.textPages + ' of them.' : 'No text was found, so the pages are pictures only.') }),
-        saveRow(r.bytes, name + '-' + T.suffix + '.pdf'));
+        saveRow(r.bytes, name + '-' + T.suffix + '.pdf'), openInReaderBtn(r.bytes, name + '-' + T.suffix + '.pdf'));
     } catch (e) { console.error(e); toast(isEncryptedError(e) || e.name === 'PasswordException' ? 'This PDF is password-protected. Unlock it first.' : e.message || 'Could not create the file'); }
     finally { closePj(other); showLoading(false); go.disabled = false; }
   };
@@ -4528,6 +4529,22 @@ async function wdTidyPages(area) {
   Object.assign(area.style, { display: 'block', position: 'absolute', left: '-20000px', top: '0', width: '900px', visibility: 'hidden' });
   try {
     if (document.fonts) await document.fonts.ready;
+    // Text placed right under a table (a note, a line) must start below the table's real bottom edge: when the rows
+    // grew taller than the Word file set them, push such text down instead of letting the borders run through it.
+    for (const page of pages) {
+      const pr = page.getBoundingClientRect();
+      const tbls = Array.from(page.querySelectorAll('table')).filter(tb => tb.style.position === 'absolute').map(tb => tb.getBoundingClientRect());
+      for (const w of Array.from(page.querySelectorAll(':scope > .wabs')).filter(e => !e.querySelector('table') && e.textContent.replace(/\u200B/g, '').trim())) {
+        const wr = w.getBoundingClientRect();
+        for (const tb of tbls) {
+          const overlapX = Math.min(tb.right, wr.right) - Math.max(tb.left, wr.left) > 20;
+          if (overlapX && wr.top >= tb.top && wr.top < tb.bottom + 2) {
+            w.style.top = ((tb.bottom - pr.top) * 0.75 + 4) + 'pt';
+            break;
+          }
+        }
+      }
+    }
     const textNodes = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (w.currentNode.textContent.replace(/[\s\u200B]/g, '')) out.push(w.currentNode); return out; };
     const textRects = el => textNodes(el).flatMap(n => { const out = [], re = /\S+/g; let m; while ((m = re.exec(n.textContent))) { const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length); Array.from(g.getClientRects()).forEach(r => { if (r.width > 0.5) out.push({ l: r.left, r: r.right, t: r.top, b: r.bottom, s: m[0] }); }); } return out; });
     for (const page of pages) {
@@ -7438,6 +7455,37 @@ const pdfNeeded = () => { if (!S.pdf) { toast('Open a PDF first'); return false;
 function chk(label, on) {
   const input = h('input', { type: 'checkbox' }); input.checked = !!on;
   return { input, row: h('label', { className: 'frow' }, input, h('span', { textContent: label })) };
+}
+/* "Open in this reader": one button for a finished PDF, and a PDF made from a picture (Resize image) */
+function openInReaderBtn(bytes, name) {
+  const b = h('button', { className: 'btn-block', type: 'button', textContent: '📖 Open in this reader' });
+  b.onclick = () => { closeTools(); openData(new Uint8Array(bytes), safeFileName(name)); };
+  return b;
+}
+async function imageToPdfBytes(blob) {
+  await loadLib('pdflib');
+  let bytes = new Uint8Array(await blob.arrayBuffer()), kind = /png/i.test(blob.type) ? 'png' : (/jpe?g/i.test(blob.type) ? 'jpg' : '');
+  if (!kind) {                                   // WebP and anything else: redraw as PNG first
+    const bmp = await createImageBitmap(blob), cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0);
+    const png = await new Promise(r => cv.toBlob(r, 'image/png'));
+    bytes = new Uint8Array(await png.arrayBuffer()); kind = 'png';
+  }
+  const doc = await PDFLib.PDFDocument.create();
+  const img = kind === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  const k = Math.min(1, 1400 / Math.max(img.width, img.height));   // keep very large pictures to a sane page size
+  const pg = doc.addPage([img.width * k, img.height * k]);
+  pg.drawImage(img, { x: 0, y: 0, width: img.width * k, height: img.height * k });
+  return await doc.save();
+}
+function openImageInReaderBtn(blob, name) {
+  const b = h('button', { className: 'btn-block', type: 'button', textContent: '📖 Open in this reader (as PDF)' });
+  b.onclick = guarded(async () => {
+    const bytes = await imageToPdfBytes(blob);
+    closeTools();
+    await openData(bytes, safeFileName(name.replace(/\.[^.]+$/, '')) + '.pdf');
+  });
+  return b;
 }
 function resultBox(bytes, name, note) {            // save + download + open buttons for a finished PDF
   const op = h('button', { className: 'btn-block', textContent: '📖 Open it in the reader' }); op.onclick = () => { closeTools(); openData(new Uint8Array(bytes), name); };
@@ -11197,9 +11245,31 @@ async function docxToDom(buf, notes) {
         const t = wdA(c, 'type'); if (t === 'page') { flush(); holder.pageBreak(); } else { flush(); holder.el.append(document.createElement('br')); }
       }
       else if (ln === 'sym') { const ch = parseInt(wdA(c, 'char') || '', 16); if (ch) buf += (ch >= 0xF000 ? '•' : String.fromCharCode(ch)); }
-      else if (ln === 'drawing' || ln === 'pict' || ln === 'object' || ln === 'AlternateContent') { flush(); if (curPage && await anchored(c)) continue; const ns = await drawingNodes(c, ctx); ns.forEach(n => holder.el.append(n)); }
+      else if (ln === 'drawing' || ln === 'pict' || ln === 'object' || ln === 'AlternateContent') { flush(); const inl = inlineShape(c); if (inl) { holder.el.append(inl); continue; } if (curPage && await anchored(c)) continue; const ns = await drawingNodes(c, ctx); ns.forEach(n => holder.el.append(n)); }
     }
     flush();
+  }
+  // A small outlined or filled shape placed relative to its paragraph (checkbox squares, rule lines): keep it as an
+  // inline box at the same spot in the text, with the same size, instead of dropping it.
+  function inlineShape(el) {
+    const an = el.getElementsByTagNameNS('*', 'anchor')[0];
+    if (!an) return null;
+    const one = (p, n) => p && p.getElementsByTagNameNS('*', n)[0];
+    const H = one(an, 'positionH'), V = one(an, 'positionV'), ext = one(an, 'extent');
+    if (!ext || one(an, 'txbxContent') || one(an, 'blip')) return null;
+    if (H && V && H.getAttribute('relativeFrom') === 'page' && V.getAttribute('relativeFrom') === 'page') return null;
+    const w = (+ext.getAttribute('cx') || 0) / 12700, hh = (+ext.getAttribute('cy') || 0) / 12700;
+    if (!(w > 0 && hh > 0) || w > 400 || hh > 400) return null;
+    const sp = document.createElement('span'); bump(); sp.className = 'wsh';
+    sp.style.cssText = 'display:inline-block;box-sizing:border-box;vertical-align:-0.12em;width:' + w.toFixed(2) + 'pt;height:' + hh.toFixed(2) + 'pt;margin:0 2pt;';
+    const spPr = one(an, 'spPr'), fill = spPr && Array.from(spPr.children).find(c => c.localName === 'solidFill');
+    const col = fill && one(fill, 'srgbClr'); if (col && wdHex(col.getAttribute('val'))) sp.style.backgroundColor = '#' + col.getAttribute('val');
+    const ln = spPr && Array.from(spPr.children).find(c => c.localName === 'ln');
+    if (ln && !Array.from(ln.children).some(c => c.localName === 'noFill')) {
+      const lc = one(ln, 'srgbClr');
+      sp.style.border = Math.max(0.5, (+ln.getAttribute('w') || 9525) / 12700) + 'pt solid ' + (lc && wdHex(lc.getAttribute('val')) ? '#' + lc.getAttribute('val') : '#000');
+    } else if (!col) return null;                                  // nothing visible to draw
+    return sp;
   }
   async function anchored(el) {                         // an object fixed to the page: put it at exactly that place
     const an = el.getElementsByTagNameNS('*', 'anchor')[0]; if (!an) return false;
