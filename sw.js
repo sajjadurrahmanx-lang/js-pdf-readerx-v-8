@@ -3,7 +3,7 @@
    - Libraries from cdn.jsdelivr.net (pinned versions, so they never change): cache first.
    KEEP the CDN list below in sync with the library URLs used in index.html.
    To publish an update, change VERSION so old caches are replaced. */
-const VERSION = 'v106';                                  // keep equal to APP_VERSION in index.html
+const VERSION = 'v108';                                  // keep equal to APP_VERSION in index.html
 const SHELL_CACHE = 'pdfr-shell-' + VERSION;
 const CDN_CACHE = 'pdfr-cdn';   // not versioned: library URLs are pinned, so an app update keeps them
 const SHELL = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest'];
@@ -21,6 +21,8 @@ const PRECACHE_CDN = [
   CDN + 'docx@7.5.0/build/index.js',
   CDN + 'mammoth@1.13.1/mammoth.browser.min.js',
   CDN + 'tesseract.js@5.1.1/dist/tesseract.min.js',
+  'https://cdn.jsdelivr.net/npm/@neslinesli93/qpdf-wasm@0.3.1/dist/qpdf.js',
+  'https://cdn.jsdelivr.net/npm/@neslinesli93/qpdf-wasm@0.3.1/dist/qpdf.wasm',
   CDN + 'typo-js@2.0.0/typo.js',
   CDN + 'typo-js@2.0.0/dictionaries/en_US/en_US.aff',
   CDN + 'typo-js@2.0.0/dictionaries/en_US/en_US.dic',

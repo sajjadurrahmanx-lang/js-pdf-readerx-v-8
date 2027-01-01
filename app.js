@@ -852,6 +852,7 @@ function clearAllData() {
    ===================================================================== */
 const LIBS = {
   pdflib:  ['https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', 'PDFLib'],
+  qpdf:    ['https://cdn.jsdelivr.net/npm/@neslinesli93/qpdf-wasm@0.3.1/dist/qpdf.js', 'Module'],   // QPDF engine (Apache-2.0) compiled to WebAssembly; see NOTICE
   jszip:   ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'JSZip'],
   // docx 8.x/9.x ship their browser build under other names; 7.5.0 has a plain browser file at build/index.js
   docx:    [['https://cdn.jsdelivr.net/npm/docx@7.5.0/build/index.js', 'https://cdn.jsdelivr.net/npm/docx@9.8.1/dist/index.umd.cjs'], 'docx'],
@@ -865,6 +866,7 @@ const LIBS = {
 };
 // SECURITY: each library file must match its fingerprint. When you change a library version, change its line too.
 const SRI = {
+  'https://cdn.jsdelivr.net/npm/@neslinesli93/qpdf-wasm@0.3.1/dist/qpdf.js': 'sha384-viHHfnvZlwDzjAQCrTUX3UR1zDr3OW9ItyLOqwH2wTHYHXWK8NdKi5LFp++BT8NL',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js': 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k',
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js': 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx',
   'https://cdn.jsdelivr.net/npm/node-forge@1.5.0/dist/forge.min.js': 'sha384-eRvYutSuYzPN9VUz7T5nwUoOR/61PyS4Qe/4USXwurqXrbd9sDLE128hVCwRc4F3',
@@ -913,7 +915,7 @@ function backBtn() {
   return b;
 }
 
-const APP_VERSION = 'v106 · 31 Dec 2026';
+const APP_VERSION = 'v108 · 01 Jan 2027';
 function toolHome() {
   releaseImgs();
   toolTitle.textContent = 'Tools & converters';
@@ -12021,8 +12023,16 @@ async function recoverPages(pdf, dpi, report, stop) {
   const outPages = out.getPageCount();
   return { bytes: outPages ? await out.save() : null, ok, failed, total: pdf.numPages, outPages };
 }
+async function recoverText(pdfDoc, maxPages = 3) {
+  let n = 0;
+  for (let p = 1; p <= Math.min(maxPages, pdfDoc.numPages); p++) {
+    const tc = await (await pdfDoc.getPage(p)).getTextContent();
+    n += tc.items.filter(i => typeof i.str === 'string' && i.str.trim()).length;
+  }
+  return n;
+}
 async function recoverVerify(bytes, expectedPages) {
-  const res = { reopened: false, pages: 0, firstPageHasContent: false, error: '' };
+  const res = { reopened: false, pages: 0, firstPageHasContent: false, textItems: 0, error: '' };
   let pdf = null;
   try {
     pdf = await pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false, enableXfa: false }).promise;
@@ -12034,9 +12044,11 @@ async function recoverVerify(bytes, expectedPages) {
     const d = g.getImageData(0, 0, cv.width, cv.height).data; let dark = 0;
     for (let i = 0; i < d.length; i += 4 * 7) if (d[i] < 200 || d[i + 1] < 200 || d[i + 2] < 200) dark++;
     res.firstPageHasContent = dark > 20;
+    res.textItems = await recoverText(pdf);
   } catch (e) { res.error = (e && e.message) || 'could not be opened again'; }
   finally { if (pdf) pdf.destroy(); }
-  res.ok = res.reopened && res.pages === expectedPages;
+  // expectedPages null = the original could not be opened, so only "opens and has pages" can be checked
+  res.ok = res.reopened && res.pages > 0 && (expectedPages === null || res.pages === expectedPages);
   return res;
 }
 function recoveryStatus(ok, total, verify) {
@@ -12044,25 +12056,111 @@ function recoveryStatus(ok, total, verify) {
   if (!verify.ok) return 'Preview Only';
   return ok === total ? 'Successfully Recovered' : 'Partially Recovered';
 }
-// One complete run. It never claims success before the new file has been opened again.
+/* ---------- phase 2: structural repair with QPDF (WebAssembly) ----------
+   QPDF rebuilds the cross-reference index and rewrites the file, so text and page structure are kept.
+   The wasm file is fetched, checked against a pinned SHA-384 and then run from a blob: address,
+   because the Emscripten loader does not accept an integrity hash for the wasm file itself. */
+const QPDF_WASM_URL = 'https://cdn.jsdelivr.net/npm/@neslinesli93/qpdf-wasm@0.3.1/dist/qpdf.wasm';
+const QPDF_WASM_SHA384 = 'sha384-ix8iOr07C10ow8gRhqDLFMpIfIluYI8/EIGHNX2MFr3BYfY2dfX3WSNbFlggIO2Y';
+/* Rebuilds the cross-reference table and the trailer from the objects that are in the file itself
+   (for files whose index pointer is wrong). Returns null when no document catalog can be found. */
+function rebuildXrefBytes(bytes) {
+  // exact byte-for-byte text: one character per byte (TextDecoder 'latin1' is really windows-1252, so it is not used)
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const offsets = new Map();
+  const objRe = /(^|[\r\n])(\d{1,10})[ \t]+(\d{1,5})[ \t]+obj\b/g;
+  let m, maxNum = 0;
+  while ((m = objRe.exec(s))) {
+    const num = +m[2], off = m.index + m[1].length;
+    offsets.set(num, off);                       // a later copy of an object replaces an earlier one
+    if (num > maxNum) maxNum = num;
+  }
+  if (!offsets.size) return null;
+  let root = null;
+  for (const [num, off] of offsets) {
+    const end = s.indexOf('endobj', off);
+    const body = s.slice(off, end > off ? end : off + 2000);
+    if (/\/Type\s*\/Catalog\b/.test(body)) root = num;
+  }
+  if (root === null) return null;
+  let xref = 'xref\n0 ' + (maxNum + 1) + '\n0000000000 65535 f \n';
+  for (let n = 1; n <= maxNum; n++) {
+    xref += offsets.has(n) ? String(offsets.get(n)).padStart(10, '0') + ' 00000 n \n' : '0000000000 65535 f \n';
+  }
+  const xrefAt = s.length + 1;   // the new table goes after the old content
+  const tail = s + (s.endsWith('\n') ? '' : '\n') + xref +
+    'trailer\n<< /Size ' + (maxNum + 1) + ' /Root ' + root + ' 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n';
+  return Uint8Array.from(tail, c => c.charCodeAt(0));
+}
+
+async function qpdfRepair(bytes) {
+  await loadLib('qpdf');
+  const res = await fetch(QPDF_WASM_URL, { credentials: 'omit', cache: 'force-cache' });
+  if (!res.ok) throw new Error('the QPDF engine could not be downloaded');
+  const wasm = await res.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', wasm));
+  let raw = ''; for (const c of digest) raw += String.fromCharCode(c);
+  if ('sha384-' + btoa(raw) !== QPDF_WASM_SHA384) throw new Error('the QPDF engine failed its integrity check');
+  const blobUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
+  try {
+    const qpdf = await window.Module({ locateFile: () => blobUrl, noInitialRun: true });
+    qpdf.FS.writeFile('/in.pdf', bytes);
+    let code = 0;
+    try { code = qpdf.callMain(['--warning-exit-0', '/in.pdf', '/out.pdf']); }
+    catch (e) { if (e && e.name === 'ExitStatus') code = e.status; else throw e; }
+    if (code !== 0) return null;
+    let out = null;
+    try { out = qpdf.FS.readFile('/out.pdf'); } catch (e) { return null; }
+    return out && out.length ? new Uint8Array(out) : null;
+  } finally { URL.revokeObjectURL(blobUrl); }
+}
+
+// One complete run. Structural repair first (keeps text); page pictures only when that fails.
+// It never claims success before the new file has been opened again.
 async function runRecovery(bytes, name, opts) {
   const run = ++recoverRun, stop = () => run !== recoverRun || bgCancelled();
-  const report = { file: name, size: bytes.length, issues: [], actions: [], errors: [], status: '', pages: 0, ok: 0, verify: null };
+  const report = { file: name, size: bytes.length, issues: [], actions: [], errors: [], method: '', status: '', pages: 0, ok: 0, verify: null, textBefore: null };
   let pdf = null;
   try {
     if (bytes.length > RECOVER_MAX_BYTES) { report.issues.push('The file is larger than ' + fmtSize(RECOVER_MAX_BYTES) + ', so it is not processed.'); report.status = 'Recovery Failed'; return { report }; }
     report.issues.push(...rawChecks(bytes));
     report.actions.push('Diagnostic scan: checked the file structure and opened it with PDF.js.');
     showLoading(true, 'Scanning the file…');
-    try { pdf = await recoverOpen(bytes); }
+    try { pdf = await recoverOpen(bytes); report.issues.push('PDF.js opened the file and found ' + pdf.numPages + ' page(s).'); }
     catch (e) {
       if (e && e.name === 'PasswordException') { report.errors.push('The password was not given, so the file could not be read.'); report.status = 'Recovery Failed'; return { report }; }
       report.issues.push('PDF.js could not open the file (' + ((e && e.name) || 'error') + (e && e.message ? ': ' + e.message : '') + ').');
     }
+    if (pdf && pdf.numPages > RECOVER_MAX_PAGES) { report.issues.push('The file has more than ' + RECOVER_MAX_PAGES + ' pages, so it is not processed.'); report.status = 'Recovery Failed'; return { report }; }
+    if (pdf) report.textBefore = await recoverText(pdf);
+
+    // 1) structural repair (QPDF)
+    showLoading(true, 'Repairing the file structure…');
+    let sres = null;
+    try { sres = await qpdfRepair(bytes); }
+    catch (e) { report.errors.push('Structural repair could not run (' + ((e && e.message) || 'error') + ').'); }
+    if (!sres) {                                  // the index pointer may be the only damage: rebuild the index, then try again
+      const rebuilt = rebuildXrefBytes(bytes);
+      if (rebuilt) {
+        try { sres = await qpdfRepair(rebuilt); if (sres) report.actions.push('The file index was rebuilt from the objects inside the file.'); }
+        catch (e) { report.errors.push('Index rebuild could not be used (' + ((e && e.message) || 'error') + ').'); }
+      }
+    }
+    if (sres) {
+      report.actions.push('Structural repair (QPDF): the file index was rebuilt and the file rewritten. Text and page structure are kept.');
+      const v = await recoverVerify(sres, pdf ? pdf.numPages : null);
+      if (v.ok) {
+        report.method = 'Structural repair (QPDF)'; report.verify = v; report.pages = v.pages; report.ok = v.pages;
+        report.status = pdf ? 'Successfully Recovered' : 'Partially Recovered';
+        return { report, bytes: sres };
+      }
+      report.errors.push('The repaired copy could not be verified (' + (v.error || 'the page count is different') + '). Trying page recovery.');
+    } else report.errors.push('Structural repair did not produce a usable file. Trying page recovery.');
+
+    // 2) fallback: page pictures (needs the original to open)
     if (!pdf) { report.status = 'Recovery Failed'; return { report }; }
-    report.issues.push('PDF.js opened the file and found ' + pdf.numPages + ' page(s).');
-    if (pdf.numPages > RECOVER_MAX_PAGES) { report.issues.push('The file has more than ' + RECOVER_MAX_PAGES + ' pages, so it is not processed.'); report.status = 'Recovery Failed'; return { report }; }
-    report.actions.push('Recovery: each page was drawn into a new PDF at ' + opts.dpi + ' dpi.');
+    report.method = 'Page pictures (fallback)';
+    report.actions.push('Page recovery: each page was drawn into a new PDF at ' + opts.dpi + ' dpi. Text is not kept in this mode.');
     beginCancellable();
     const made = await recoverPages(pdf, opts.dpi, report, stop);
     report.pages = made.total; report.ok = made.ok;
@@ -12083,16 +12181,19 @@ function recoveryReportText(r) {
     'File: ' + r.file + ' (' + fmtSize(r.size) + ')',
     'Status: ' + (r.status || '—'),
     'Pages recovered: ' + r.ok + ' of ' + r.pages,
+    'Method: ' + (r.method || '—'),
     '', 'Problems found:', ...(r.issues.length ? r.issues.map(x => '  • ' + x) : ['  none']),
     '', 'Steps taken:', ...(r.actions.length ? r.actions.map(x => '  • ' + x) : ['  none']),
     '', 'Failed attempts:', ...(r.errors.length ? r.errors.map(x => '  • ' + x) : ['  none']),
     '', 'Verification:',
+    ...(r.textBefore !== null && r.verify && r.verify.textItems !== undefined ? ['  • text in the first pages: ' + r.textBefore + ' before, ' + r.verify.textItems + ' after'] : []),
     ...(r.verify ? ['  • opened again: ' + (r.verify.reopened ? 'yes' : 'no'), '  • pages in new file: ' + r.verify.pages,
       '  • first page has content: ' + (r.verify.firstPageHasContent ? 'yes' : 'no' + (r.verify.firstPageHasContent === false ? ' (it may be blank in the original too)' : '')),
       ...(r.verify.error ? ['  • error: ' + r.verify.error] : [])] : ['  not done']),
     '', 'Notes:',
     '  • The original file was not changed.',
-    '  • The recovered copy has no password. Pages are pictures, so text cannot be selected or searched in it.',
+    '  • The recovered copy has no password.',
+    '  • With "Structural repair" the text stays selectable; with "Page pictures" it does not.',
   ];
   return lines.join('\n');
 }
